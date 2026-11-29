@@ -17,7 +17,7 @@ Anyone who can use this Chrome profile can open the popup and read the saved pas
 
 KSC releases bookings at **9:30 AM** and **5:00 PM Hong Kong time** each day. RedSo **NoQ** often appears around those openings when demand is highest. Double-click **`Start_KSC_Queue.command`** about **5 minutes before** either slot (e.g. 9:25 or 16:55 HKT). It launches **three** isolated Google Chrome windows (real Chrome via [Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright-python), separate temporary profiles), arranges them side by side on your screen, and opens `https://booking.kscgolf.org.hk`. While you are on the RedSo NoQ waiting room, the script only **reads** visible page text—it never reloads or injects scripts on `*.noq.com.hk` or `noq.hk`.
 
-When queue numbers appear, the terminal prints live status. The window with the **lowest** “users ahead of you” count wins; the other two close automatically. After NoQ sends you to the booking login page, the launcher fills credentials from **`.env`** and clicks **Log In** once (same React input technique as the extension), then leaves Chrome open on `/newBooking` for you to pick a tee time.
+When queue numbers appear, the terminal prints live status. The window with the **lowest** “users ahead of you” count wins; the other two close automatically. During **rush hours**, each window on **`/login`** submits **`.env`** credentials once **before** NoQ (separate sessions → separate queue tickets). After the queue, the winning window gets another login submit only if it lands on `/login` again. Then Chrome stays on the booking site for you to pick a tee time.
 
 These Chrome profiles are empty—**the extension is not installed** in them. Credentials live only in `.env` on disk; do not commit that file.
 
@@ -68,6 +68,27 @@ Before you go out:
 The script sleeps until **~16:55 HKT**, opens three windows, fights the NoQ queue, auto-logs in, and leaves Chrome on the booking page for you.
 
 If `.venv` or `.env` is missing, the `.command` file prints setup steps and waits for Return so the window does not vanish.
+
+### Hindsight report (queue speed & best position)
+
+After a run, from the repo:
+
+```bash
+source .venv/bin/activate
+python ksc_analyze_run.py
+```
+
+This reads **`ksc-launcher.log`**, **`ksc-run-summary.json`** / **`.txt`** (written during runs started with the latest launcher), and writes **`ksc-run-report.txt`** with your **lowest queue #**, **winner window**, and **timings** (Chrome → queue → login → booking).
+
+Morning slot: **`Start_KSC_Queue_At_930am.command`** (same as 5 PM — waits until ~09:25 HKT).
+
+**Schedule tomorrow’s 9:30 AM run (one time):**
+
+```bash
+open ~/ksc-auto/schedule_930am_tomorrow.command
+```
+
+That installs a **launchd** job for **tomorrow ~09:20** (Mac calendar time — set timezone to **Hong Kong**). Mac must be **awake** at that moment. Cancel with **`cancel_930am_schedule.command`**.
 
 ### Tests
 

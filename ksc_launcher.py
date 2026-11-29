@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -11,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -52,6 +53,94 @@ DOCK_INSET = 80
 
 REPO_ROOT = Path(__file__).resolve().parent
 PROFILES_PARENT = REPO_ROOT / "ksc-profiles"
+SUMMARY_JSON = REPO_ROOT / "ksc-run-summary.json"
+SUMMARY_TXT = REPO_ROOT / "ksc-run-summary.txt"
+
+
+@dataclass
+class RunSummary:
+    run_started_hkt: str = ""
+    chrome_opened_hkt: str | None = None
+    first_queue_hkt: str | None = None
+    first_queue_by_window: dict = field(default_factory=dict)
+    all_positions_at_win: list = field(default_factory=list)
+    winner_decided_hkt: str | None = None
+    winner_window: int | None = None
+    winner_queue: int | None = None
+    no_queue_fallback: bool = False
+    login_submitted_hkt: str | None = None
+    booking_ready_hkt: str | None = None
+    booking_url: str | None = None
+
+
+def hkt_iso(now: datetime | None = None) -> str:
+    return (now or now_hkt()).isoformat()
+
+
+def _parse_hkt_iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _delta_sec(start: str | None, end: str | None) -> float | None:
+    a, b = _parse_hkt_iso(start), _parse_hkt_iso(end)
+    if not a or not b:
+        return None
+    return max(0.0, (b - a).total_seconds())
+
+
+def persist_summary(summary: RunSummary) -> None:
+    data = asdict(summary)
+    data["sec_chrome_to_first_queue"] = _delta_sec(
+        summary.chrome_opened_hkt, summary.first_queue_hkt
+    )
+    data["sec_first_queue_to_winner"] = _delta_sec(
+        summary.first_queue_hkt, summary.winner_decided_hkt
+    )
+    data["sec_winner_to_login"] = _delta_sec(
+        summary.winner_decided_hkt, summary.login_submitted_hkt
+    )
+    data["sec_chrome_to_booking"] = _delta_sec(
+        summary.chrome_opened_hkt, summary.booking_ready_hkt
+    )
+    try:
+        SUMMARY_JSON.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except OSError:
+        pass
+
+    lines = [
+        "KSC run summary (auto-updated)",
+        f"Run started:        {summary.run_started_hkt}",
+        f"Chrome opened:      {summary.chrome_opened_hkt or '—'}",
+        f"First queue times:  {summary.first_queue_by_window or '—'}",
+        f"First any queue:    {summary.first_queue_hkt or '—'}",
+        (
+            f"Winner:             W{summary.winner_window} queue {summary.winner_queue}"
+            if summary.winner_window
+            else "Winner:             —"
+        ),
+        f"All at decision:    {summary.all_positions_at_win or '—'}",
+        f"NoQ fallback:       {summary.no_queue_fallback}",
+        f"Login submitted:    {summary.login_submitted_hkt or '—'}",
+        f"Booking ready:      {summary.booking_ready_hkt or '—'}",
+        f"URL:                {summary.booking_url or '—'}",
+        "",
+        "Seconds:",
+        f"  Chrome → first queue:  {data.get('sec_chrome_to_first_queue')}",
+        f"  First queue → winner:  {data.get('sec_first_queue_to_winner')}",
+        f"  Winner → login:        {data.get('sec_winner_to_login')}",
+        f"  Chrome → booking:      {data.get('sec_chrome_to_booking')}",
+        "",
+        "Analyze: python ksc_analyze_run.py",
+    ]
+    try:
+        SUMMARY_TXT.write_text("\n".join(lines), encoding="utf-8")
+    except OSError:
+        pass
 
 # Strip Playwright/Patchright defaults that trigger Chrome warning bars and automation tells.
 PATCHRIGHT_IGNORE_DEFAULT_ARGS = [
@@ -339,6 +428,11 @@ class Slot:
     booking_retries: int = 0
     last_booking_retry_at: float = 0.0
     empty_body_polls: int = 0
+    rush_login_done: bool = False
+    rush_login_attempts: int = 0
+
+
+RUSH_PRELOGIN_MAX_ATTEMPTS = 5
 
 
 def ensure_single_page(context) -> object:
@@ -498,6 +592,29 @@ def maybe_retry_booking_origin(slot: Slot, now: float) -> None:
     open_booking_url(slot.page, f"Window {slot.index + 1}")
 
 
+def maybe_rush_pre_login(
+    slot: Slot,
+    username: str,
+    password: str,
+    in_rush: bool,
+) -> None:
+    """During rush, log each window in once on booking /login (never on NoQ)."""
+    if not in_rush or slot.rush_login_done:
+        return
+    if slot.rush_login_attempts >= RUSH_PRELOGIN_MAX_ATTEMPTS:
+        return
+    if not slot_on_login_page(slot.page):
+        return
+    if try_submit_login(slot.page, username, password):
+        slot.rush_login_done = True
+        print(
+            f"Window {slot.index + 1}: login submitted before queue (rush pre-login).",
+            flush=True,
+        )
+    else:
+        slot.rush_login_attempts += 1
+
+
 def maybe_recover_stalled_slot(
     slot: Slot,
     now: float,
@@ -535,6 +652,8 @@ def run_launcher() -> None:
     from patchright.sync_api import sync_playwright
 
     username, password = load_credentials()
+    summary = RunSummary(run_started_hkt=hkt_iso())
+    persist_summary(summary)
     PROFILES_PARENT.mkdir(parents=True, exist_ok=True)
 
     profile_dirs: list[Path] = []
@@ -584,6 +703,9 @@ def run_launcher() -> None:
                 open_booking_url(page, f"Window {i + 1}")
                 slots.append(Slot(index=i, profile_dir=profile, context=context, page=page))
 
+            summary.chrome_opened_hkt = hkt_iso()
+            persist_summary(summary)
+
             hkt_now = now_hkt()
             if in_booking_rush_window(hkt_now):
                 print(
@@ -599,6 +721,11 @@ def run_launcher() -> None:
                     flush=True,
                 )
             print("Polling queue positions (no reload on NoQ) …", flush=True)
+            print(
+                "During rush: each window on /login will submit once from .env, "
+                "then wait for separate NoQ positions.",
+                flush=True,
+            )
             winner: Slot | None = None
             last_status_line: str | None = None
             last_status_print_at = time.monotonic()
@@ -610,6 +737,7 @@ def run_launcher() -> None:
                     print("No decision within 3 hours; leaving all windows open.", flush=True)
                     break
 
+                in_rush = in_booking_rush_window()
                 bodies: list[str | None] = []
                 positions: list[int | None] = []
                 on_noq = False
@@ -619,6 +747,7 @@ def run_launcher() -> None:
                     bodies.append(text)
                     if is_blocked_host(host):
                         on_noq = True
+                    maybe_rush_pre_login(slot, username, password, in_rush)
                     maybe_retry_booking_origin(slot, now)
                     maybe_recover_stalled_slot(slot, now, host, text)
                     if is_blocked_host(host):
@@ -629,7 +758,19 @@ def run_launcher() -> None:
                 if any(p is not None for p in positions) and grace_started_at is None:
                     grace_started_at = now
 
-                in_rush = in_booking_rush_window()
+                for idx, pos in enumerate(positions):
+                    if pos is None:
+                        continue
+                    key = f"W{idx + 1}"
+                    if key not in summary.first_queue_by_window:
+                        summary.first_queue_by_window[key] = {
+                            "position": pos,
+                            "at_hkt": hkt_iso(),
+                        }
+                        if summary.first_queue_hkt is None:
+                            summary.first_queue_hkt = hkt_iso()
+                        persist_summary(summary)
+
                 fast_poll = use_fast_queue_poll(
                     on_noq,
                     grace_started_at is not None,
@@ -666,6 +807,11 @@ def run_launcher() -> None:
                     if win_idx is None:
                         break
                     winner = slots[win_idx]
+                    summary.winner_decided_hkt = hkt_iso()
+                    summary.winner_window = winner.index + 1
+                    summary.winner_queue = positions[win_idx]
+                    summary.all_positions_at_win = positions
+                    persist_summary(summary)
                     print(
                         f"Winner: Window {winner.index + 1} "
                         f"(queue {positions[win_idx]}). Closing others.",
@@ -693,6 +839,11 @@ def run_launcher() -> None:
                         login_slots = [s for s in slots if slot_on_login_page(s.page)]
                         if login_slots:
                             winner = login_slots[0]
+                            summary.no_queue_fallback = True
+                            summary.winner_decided_hkt = hkt_iso()
+                            summary.winner_window = winner.index + 1
+                            summary.winner_queue = None
+                            persist_summary(summary)
                             print(
                                 "NoQ queue numbers not seen — site went straight to login. "
                                 f"Keeping window {winner.index + 1}, closing others.",
@@ -714,7 +865,9 @@ def run_launcher() -> None:
 
             if winner:
                 print("Waiting for redirect to login …", flush=True)
-                logged_in = False
+                logged_in = winner.rush_login_done and not slot_on_login_page(
+                    winner.page
+                )
                 booking_ready = False
                 while True:
                     try:
@@ -734,6 +887,9 @@ def run_launcher() -> None:
                         and path.rstrip("/") != ""
                     ):
                         if not booking_ready:
+                            summary.booking_ready_hkt = hkt_iso()
+                            summary.booking_url = winner.page.url
+                            persist_summary(summary)
                             print(
                                 f"Booking ready at {winner.page.url} — pick your tee time in Chrome.",
                                 flush=True,
@@ -746,6 +902,8 @@ def run_launcher() -> None:
                         and is_login_route(path)
                     ):
                         if try_submit_login(winner.page, username, password):
+                            summary.login_submitted_hkt = hkt_iso()
+                            persist_summary(summary)
                             print("Login submitted; waiting for booking page …", flush=True)
                             logged_in = True
 

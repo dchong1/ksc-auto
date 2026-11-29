@@ -3,3 +3,8 @@
 __pycache__/
 ksc-profiles/
 ksc-launcher.log
+ksc-run-summary.json
+ksc-run-summary.txt
+ksc-run-report.txt
+.launchd/
+ksc-launchd.log
