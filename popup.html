@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KSC Auto Login</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="banner">
+      <span class="flag" aria-hidden="true"></span>
+      <div>
+        <h1>KSC Auto Login</h1>
+        <p>Kau Sai Chau booking</p>
+      </div>
+    </header>
+
+    <form id="settings-form" autocomplete="on">
+      <label class="field" for="username">
+        <span>KSC ID / Email</span>
+        <input
+          id="username"
+          name="username"
+          type="text"
+          inputmode="email"
+          autocomplete="username"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          maxlength="200"
+          placeholder="Email or KSC ID"
+        />
+      </label>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <span class="password-row">
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            spellcheck="false"
+            maxlength="200"
+            placeholder="Password"
+          />
+          <button type="button" id="toggle-password" aria-controls="password" aria-pressed="false">
+            Show
+          </button>
+        </span>
+      </div>
+
+      <label class="switch">
+        <input id="auto-login" type="checkbox" />
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span class="switch-copy">
+          <span class="switch-title">Auto-login enabled</span>
+          <span class="switch-hint">One attempt each time you reach the login page</span>
+        </span>
+      </label>
+
+      <button id="save" class="save" type="submit">Save</button>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p class="footnote">
+        Stored in this browser only. Installed as an extension, it runs on the booking login page and stays inactive on the NoQ waiting room.
+      </p>
+    </form>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
