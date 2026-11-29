@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch three isolated Chrome windows for KSC booking queue, keep best position, auto-login."""
+"""Launch one Chrome window for KSC booking queue, rush pre-login, auto-login."""
 
 from __future__ import annotations
 
@@ -40,7 +40,9 @@ LAUNCH_STAGGER_SEC = 2.5
 BOOKING_GOTO_TIMEOUT_MS = 60_000
 BOOKING_ERROR_RETRY_SEC = 30.0
 BOOKING_ERROR_MAX_RETRIES = 5
-WINDOW_COUNT = 3
+# One window only: KSC/NoQ typically allows one live session per account;
+# extra logins with the same ID can kick earlier sessions and hurt queue position.
+WINDOW_COUNT = 1
 
 HKT = ZoneInfo("Asia/Hong_Kong")
 # KSC releases tee times at these times (Hong Kong). NoQ is common right here.
@@ -648,6 +650,49 @@ def maybe_recover_stalled_slot(
     open_booking_url(slot.page, f"Window {slot.index + 1}")
 
 
+def run_native_chrome(wait_first: bool) -> None:
+    """Open booking in the user's normal Google Chrome; extension handles login on /login."""
+    if wait_first:
+        wait_until_rush_start()
+    summary = RunSummary(run_started_hkt=hkt_iso())
+    persist_summary(summary)
+    print(f"Opening {BOOKING_URL} in your usual Google Chrome …", flush=True)
+    print(
+        "Log in with your normal profile. The KSC Auto Login extension fills /login "
+        "(credentials in the extension popup, not .env).",
+        flush=True,
+    )
+    try:
+        subprocess.run(
+            ["open", "-a", "Google Chrome", BOOKING_URL],
+            check=False,
+        )
+    except OSError as exc:
+        print(f"Could not open Chrome: {exc}", file=sys.stderr)
+        sys.exit(1)
+    summary.chrome_opened_hkt = hkt_iso()
+    persist_summary(summary)
+    print("Opened. After NoQ, the extension should submit login once on /login.", flush=True)
+
+    now = now_hkt()
+    tail_end: datetime | None = None
+    for open_time in BOOKING_OPENS_HKT:
+        open_dt = datetime.combine(now.date(), open_time, tzinfo=HKT)
+        end = open_dt + timedelta(minutes=RUSH_TAIL_MINUTES)
+        if now <= end:
+            tail_end = end
+            break
+    if tail_end:
+        mins = (tail_end - now).total_seconds() / 60
+        print(f"Holding this session until {tail_end.strftime('%H:%M')} HKT (~{mins:.0f} min).", flush=True)
+        while now_hkt() < tail_end:
+            time.sleep(30)
+    else:
+        print("Press Ctrl+C to exit.", flush=True)
+        while True:
+            time.sleep(3600)
+
+
 def run_launcher() -> None:
     from patchright.sync_api import sync_playwright
 
@@ -722,8 +767,7 @@ def run_launcher() -> None:
                 )
             print("Polling queue positions (no reload on NoQ) …", flush=True)
             print(
-                "During rush: each window on /login will submit once from .env, "
-                "then wait for separate NoQ positions.",
+                "During rush: on /login will submit once from .env, then wait for NoQ.",
                 flush=True,
             )
             winner: Slot | None = None
@@ -935,12 +979,17 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="KSC pre-queue launcher (three Chrome windows, Hong Kong booking times).",
+        description="KSC pre-queue launcher (one Chrome window, Hong Kong booking times).",
     )
     parser.add_argument(
         "--wait-for-open",
         action="store_true",
-        help="Sleep until 5 minutes before the next 9:30 or 17:00 HKT open, then launch Chrome.",
+        help="Sleep until 5 minutes before the next 9:30 or 17:00 HKT open, then open Chrome.",
+    )
+    parser.add_argument(
+        "--patchright",
+        action="store_true",
+        help="Legacy: isolated Patchright Chrome window and .env login (not your usual profile).",
     )
     args = parser.parse_args()
     wait = args.wait_for_open or os.environ.get("KSC_WAIT_FOR_OPEN", "").strip() in (
@@ -948,9 +997,12 @@ def main() -> None:
         "true",
         "yes",
     )
-    if wait:
-        wait_until_rush_start()
-    run_launcher()
+    if args.patchright:
+        if wait:
+            wait_until_rush_start()
+        run_launcher()
+    else:
+        run_native_chrome(wait)
 
 
 if __name__ == "__main__":

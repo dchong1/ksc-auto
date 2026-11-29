@@ -139,13 +139,13 @@ class WinnerAndGrace(unittest.TestCase):
 
 
 class WindowLayout(unittest.TestCase):
-    def test_three_columns(self):
-        layouts = launcher.window_layout(3)
-        self.assertEqual(len(layouts), 3)
-        widths = [w for _, _, w, _ in layouts]
-        self.assertEqual(widths[0], widths[1])
-        self.assertLess(layouts[0][0], layouts[1][0])
-        self.assertLess(layouts[1][0], layouts[2][0])
+    def test_single_window_layout(self):
+        layouts = launcher.window_layout(1)
+        self.assertEqual(len(layouts), 1)
+        self.assertEqual(len(layouts[0]), 4)
+
+    def test_window_count_default(self):
+        self.assertEqual(launcher.WINDOW_COUNT, 1)
 
 
 if __name__ == "__main__":

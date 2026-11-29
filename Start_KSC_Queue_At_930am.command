@@ -29,15 +29,10 @@ fi
 # shellcheck source=/dev/null
 source .venv/bin/activate
 
-if [[ ! -f .env ]]; then
-  echo "Missing .env — copy .env.example and add credentials."
-  exit 1
-fi
-
 export KSC_UNATTENDED=1
 export KSC_WAIT_FOR_OPEN=1
 
-echo "KSC queue — waiting until ~09:25 HKT, then 3 windows + auto-login."
+echo "KSC — wait until ~09:25 HKT, open your usual Chrome + extension auto-login."
 echo "Repo: $REPO"
 echo ""
 

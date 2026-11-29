@@ -13,13 +13,16 @@ After you get through the queue, it fills Email / KSC ID and Password using the 
 
 Anyone who can use this Chrome profile can open the popup and read the saved password. Use a profile you don’t share.
 
-## Phase 2: macOS pre-queue launcher (three windows)
+## Phase 2: macOS booking opener (your usual Chrome)
 
-KSC releases bookings at **9:30 AM** and **5:00 PM Hong Kong time** each day. RedSo **NoQ** often appears around those openings when demand is highest. Double-click **`Start_KSC_Queue.command`** about **5 minutes before** either slot (e.g. 9:25 or 16:55 HKT). It launches **three** isolated Google Chrome windows (real Chrome via [Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright-python), separate temporary profiles), arranges them side by side on your screen, and opens `https://booking.kscgolf.org.hk`. While you are on the RedSo NoQ waiting room, the script only **reads** visible page text—it never reloads or injects scripts on `*.noq.com.hk` or `noq.hk`.
+KSC releases bookings at **9:30 AM** and **5:00 PM Hong Kong time** each day. RedSo **NoQ** often appears around those openings.
 
-When queue numbers appear, the terminal prints live status. The window with the **lowest** “users ahead of you” count wins; the other two close automatically. During **rush hours**, each window on **`/login`** submits **`.env`** credentials once **before** NoQ (separate sessions → separate queue tickets). After the queue, the winning window gets another login submit only if it lands on `/login` again. Then Chrome stays on the booking site for you to pick a tee time.
+**Default (recommended):** the launcher waits until ~**5 minutes before** each slot, then opens `https://booking.kscgolf.org.hk` in **your normal Google Chrome** (your cookies, your login session). The **extension above** auto-fills and submits **`/login` once** after you leave NoQ — same as using Chrome by hand, but timed.
 
-These Chrome profiles are empty—**the extension is not installed** in them. Credentials live only in `.env` on disk; do not commit that file.
+1. Load the extension in **that** Chrome profile and save credentials in the popup (**Auto-login enabled**).
+2. Run **`Start_KSC_Queue.command`** or **`Start_KSC_Queue_At_930am.command`** / **`Start_KSC_Queue_At_5pm.command`** (with `--wait` or the `_At_*` scripts).
+
+**Legacy (optional):** `python ksc_launcher.py --patchright` uses an isolated empty Chrome profile and **`.env`** credentials instead of the extension. Use only if you want automated queue logging; it can hit “Unable to connect to internet” on the isolated profile.
 
 ### One-time setup (macOS)
 
@@ -33,13 +36,7 @@ These Chrome profiles are empty—**the extension is not installed** in them. Cr
    pip install -r requirements.txt
    ```
 
-4. Copy the example env file and add your KSC credentials:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Edit `.env` and set `KSC_USERNAME=` and `KSC_PASSWORD=` (KSC ID or email and password).
+4. Configure credentials in the **extension popup** (normal mode). For **`--patchright`** only: copy **`.env.example`** to **`.env`**.
 
 5. Make the launcher executable (once):
 
@@ -65,7 +62,7 @@ Before you go out:
 3. Leave the **Mac plugged in**, **lid open** (or clamshell + display), **sleep disabled** for the afternoon if possible.
 4. Leave the **terminal window open** until you are back.
 
-The script sleeps until **~16:55 HKT**, opens three windows, fights the NoQ queue, auto-logs in, and leaves Chrome on the booking page for you.
+The script sleeps until **~16:55 HKT**, opens booking in **your Chrome**, then the extension handles login after NoQ.
 
 If `.venv` or `.env` is missing, the `.command` file prints setup steps and waits for Return so the window does not vanish.
 

@@ -19,13 +19,12 @@ fi
 # shellcheck source=/dev/null
 source .venv/bin/activate
 
-if [[ ! -f .env ]]; then
-  echo ".env not found."
-  echo "  cp .env.example .env"
-  echo "  # then add KSC_USERNAME and KSC_PASSWORD"
-  echo ""
-  read -r -p "Press Return to close…"
-  exit 1
+if [[ "${1:-}" == "--patchright" ]]; then
+  if [[ ! -f .env ]]; then
+    echo ".env required for --patchright mode."
+    read -r -p "Press Return to close…"
+    exit 1
+  fi
 fi
 
 if [[ "${1:-}" == "--wait" ]]; then
