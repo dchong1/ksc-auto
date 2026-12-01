@@ -1,95 +1,50 @@
 # KSC Booking Auto Login
 
-Personal Chrome extension that signs you into the Jockey Club Kau Sai Chau booking portal the moment the login form is on screen. Credentials stay in `chrome.storage.local` on this browser profile. The extension is injected only on `https://booking.kscgolf.org.hk/*` and does nothing on the RedSo NoQ waiting room.
+Personal Chrome extension and opener scripts for the Jockey Club Kau Sai Chau booking portal.
 
-After you get through the queue, it fills Email / KSC ID and Password using the page’s React input setter, clicks **Log In** once, and then stops. A wrong password does not trigger another attempt. Leave the login page and come back (for example after you log out), or save an updated password in the popup, to arm a fresh attempt.
+KSC releases tee times at 9:30 AM and 5:00 PM Hong Kong time each day, and the RedSo NoQ waiting room usually appears at those moments. The extension fills the portal's login form once per visit. Its background worker focuses the booking tab seconds before each release and clicks **New Booking** until the NoQ queue opens. Credentials live in `chrome.storage.local` in one Chrome profile. The extension never runs on NoQ pages.
 
-## Load it in Chrome
+## Load the extension in Chrome
 
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and select this folder.
-4. Open the extension’s popup, enter your KSC ID or email and password, turn on **Auto-login enabled**, and click **Save**. Confirm the status says **Saved**. Then open `https://booking.kscgolf.org.hk/login` — after any NoQ wait, the form should submit itself once. Reload the extension from `chrome://extensions` if you change its files.
+4. Click the extension's icon, enter your KSC ID or email and password, turn on **Auto-login enabled**, and click **Save**. Confirm the status says **Saved**.
+5. Open `https://booking.kscgolf.org.hk/login`. After any NoQ wait, the form submits itself once.
 
-Anyone who can use this Chrome profile can open the popup and read the saved password. Use a profile you don’t share.
+Anyone who can use this Chrome profile can open the popup and read the saved password. Use a profile you don't share.
 
-## Phase 2: macOS booking opener (login from `.env`)
+When you change the extension files, quit Chrome and open it again. The release click runs from the copy Chrome has loaded, so a reload on `chrome://extensions` alone can leave an old service worker in place.
 
-KSC releases bookings at **9:30 AM** and **5:00 PM Hong Kong time** each day. RedSo **NoQ** often appears around those openings.
+## Open the site before a release
 
-**9:30 and 5:00 PM runs**, and a double-click of **`Start_KSC_Queue.command`**, open `https://booking.kscgolf.org.hk` in the **dennis.kschong** Chrome profile. That is the profile where the extension is installed. The extension fills **`/login`** once the form is on screen. At **9:30 AM** and **5:00 PM** it focuses that tab and clicks **New Booking** once, which is what enters the NoQ queue. Reload the extension from `chrome://extensions` after updating these files.
+The scripts open `https://booking.kscgolf.org.hk` in the **dennis.kschong** Chrome profile, where the extension is installed. They use the system `python3`. There is no virtual environment, no `pip install`, and no `.env` file.
 
-A separate automated Chrome (`--patchright`) does not have the extension. It types the password from **`.env`** instead, and on this Mac it has been opening a blank page.
+- Double-click **`Start_KSC_Queue.command`** to open the site now. Outside the release windows the portal often shows `/login` immediately, and the extension submits that form once.
+- Double-click **`Start_KSC_Queue_At_930am.command`** or **`Start_KSC_Queue_At_5pm.command`** to sleep until about 5 minutes before the next release, then open the site. Both scripts run under `caffeinate` so the Mac stays awake, and they append to `ksc-launcher.log`.
 
-1. Keep the extension loaded in the **dennis.kschong** profile with **Auto-login enabled**.
-2. Run **`Start_KSC_Queue.command`**, **`Start_KSC_Queue_At_930am.command`**, or **`Start_KSC_Queue_At_5pm.command`**.
+Double-clicking a `.command` file in Cursor only opens the file. Run it from Finder, or with `open ~/ksc-auto/Start_KSC_Queue_At_5pm.command` in Terminal.
 
-### One-time setup (macOS)
+## Unattended run (for example 5:00 PM while you are out)
 
-1. Install [Google Chrome](https://www.google.com/chrome/) if it is not already installed.
-2. In Terminal, `cd` to this repo folder.
-3. Create and activate a virtual environment:
+1. Quit any running launcher with **Ctrl+C** in its terminal. Do not leave a morning run sitting until the evening, because Chrome sessions go stale.
+2. Start **`Start_KSC_Queue_At_5pm.command`** and leave its terminal window open.
+3. Leave the Mac plugged in, the lid open, and sleep disabled for the afternoon.
 
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   ```
+## Schedule tomorrow's 9:30 AM run
 
-4. Copy **`.env.example`** to **`.env`** and fill in `KSC_USERNAME` and `KSC_PASSWORD`. The extension popup is only for signing in when you open the site yourself.
+Run `open ~/ksc-auto/schedule_930am_tomorrow.command` once. It installs a one-time **launchd** job for tomorrow at about 09:20, Mac calendar time, so set the system timezone to Hong Kong. The Mac must be awake at that moment, because launchd does not wake a sleeping Mac. Cancel with **`cancel_930am_schedule.command`**.
 
-5. Make the launcher executable (once):
+## Record queue timings
 
-   ```bash
-   chmod +x Start_KSC_Queue.command
-   ```
+The extension reports each **New Booking** click and each arrival on the NoQ page to a local log server.
 
-6. Double-click **`Start_KSC_Queue.command`** shortly before **9:30** or **17:00 HKT** (or run `python ksc_launcher.py` with `.venv` activated).
+1. Before the release, run `python3 ksc_queue_log.py` in a second terminal. It listens on `127.0.0.1:8765` and appends to `ksc-queue-log.jsonl`.
+2. After the run, run `python3 ksc_queue_log.py --report`. It prints how many seconds after 9:30 or 17:00 the first click and the queue page happened.
 
-**Outside those windows** the site often skips NoQ and shows `/login` immediately. `Start_KSC_Queue.command` submits that form once. It does not sit on the page until 9:30 or 5:00.
+Run `python3 ksc_analyze_run.py` to write `ksc-run-report.txt` from `ksc-launcher.log` and `ksc-run-summary.json`.
 
-### Unattended run (e.g. 5:00 PM while you are away)
+## Tests
 
-Do **not** leave an 11:00 AM run sitting until 5 PM — Chrome sessions go stale and the Mac may sleep.
-
-Before you go out:
-
-1. Quit any running launcher (**Ctrl+C** in its terminal) and close leftover KSC Chrome windows.
-2. Start the 5 PM job (pick one):
-   - **Finder:** open the `ksc-auto` folder and double-click **`Start_KSC_Queue_At_5pm.command`** (Terminal should open). Double-clicking **in Cursor** only opens the file — it does not run it.
-   - **Terminal:** `open ~/ksc-auto/Start_KSC_Queue_At_5pm.command` or `cd ~/ksc-auto && ./Start_KSC_Queue_At_5pm.command`
-   - Logs append to **`ksc-launcher.log`** in the repo.
-3. Leave the **Mac plugged in**, **lid open** (or clamshell + display), **sleep disabled** for the afternoon if possible.
-4. Leave the **terminal window open** until you are back.
-
-The script sleeps until **~16:55 HKT**, then opens the **dennis.kschong** Chrome profile. The extension submits login once `/login` is on screen. The 9:30 AM script does the same from **~09:25 HKT**.
-
-If `.venv` or `.env` is missing, the `.command` file prints setup steps and waits for Return so the window does not vanish.
-
-### Hindsight report (queue speed & best position)
-
-After a run, from the repo:
-
-```bash
-source .venv/bin/activate
-python ksc_analyze_run.py
-```
-
-This reads **`ksc-launcher.log`**, **`ksc-run-summary.json`** / **`.txt`** (written during runs started with the latest launcher), and writes **`ksc-run-report.txt`** with your **lowest queue #**, **winner window**, and **timings** (Chrome → queue → login → booking).
-
-The extension also writes **`ksc-queue-log.jsonl`** when it clicks **New Booking** and when the tab reaches the NoQ page, if `python ksc_queue_log.py` is running. `python ksc_queue_log.py --report` prints how many seconds after 9:30 or 5:00 that happened.
-
-Morning slot: **`Start_KSC_Queue_At_930am.command`** (same as 5 PM — waits until ~09:25 HKT).
-
-**Schedule tomorrow’s 9:30 AM run (one time):**
-
-```bash
-open ~/ksc-auto/schedule_930am_tomorrow.command
-```
-
-That installs a **launchd** job for **tomorrow ~09:20** (Mac calendar time — set timezone to **Hong Kong**). Mac must be **awake** at that moment. Cancel with **`cancel_930am_schedule.command`**.
-
-### Tests
-
-- Extension (Node): `node --test test/extension.test.js`
-- Launcher helpers (Python, no browser): `python -m unittest test.test_launcher`
+- Extension: `node --test test/extension.test.js`
+- Launcher and queue log: `python3 -m unittest test.test_launcher`
