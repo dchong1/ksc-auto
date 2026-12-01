@@ -14,7 +14,7 @@ KSC releases tee times at 9:30 AM and 5:00 PM Hong Kong time each day, and the R
 
 Anyone who can use this Chrome profile can open the popup and read the saved password. Use a profile you don't share.
 
-When you change the extension files, quit Chrome and open it again. The release click runs from the copy Chrome has loaded, so a reload on `chrome://extensions` alone can leave an old service worker in place.
+When you change the extension files, quit Chrome and open it again. The release click runs from the copy Chrome has loaded.
 
 ## Open the site before a release
 
