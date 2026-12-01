@@ -1,7 +1,6 @@
 .env
 .venv/
 __pycache__/
-ksc-profiles/
 ksc-launcher.log
 ksc-run-summary.json
 ksc-run-summary.txt
