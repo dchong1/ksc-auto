@@ -1,10 +1,13 @@
 {
   "manifest_version": 3,
   "name": "KSC Booking Auto Login",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Signs you in, then clicks New Booking at 9:30 AM and 5:00 PM. Does not run on the NoQ waiting room.",
-  "permissions": ["storage", "alarms", "tabs"],
-  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "permissions": ["storage", "alarms", "tabs", "scripting"],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "https://booking.kscgolf.org.hk/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },

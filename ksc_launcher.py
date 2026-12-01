@@ -760,7 +760,11 @@ def run_native_chrome(wait_first: bool) -> None:
     )
     summary.chrome_opened_hkt = hkt_iso()
     persist_summary(summary)
-    print("Opened. After NoQ, the extension should submit login once on /login.", flush=True)
+    print(
+        "Opened. Stay signed in on this tab. At 9:30 and 17:00 the extension clicks New Booking, which enters NoQ. "
+        "Quit Chrome and open it again after an extension update, or that click is the previous version.",
+        flush=True,
+    )
 
     now = now_hkt()
     tail_end: datetime | None = None

@@ -9,8 +9,8 @@
   }
   root.KscBookingOpen = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  const GRACE_MS = 90 * 1000;
-  const FOCUS_LEAD_MS = 10 * 1000;
+  const GRACE_MS = 3 * 60 * 1000;
+  const FOCUS_LEAD_MS = 15 * 1000;
 
   function hktParts(nowMs) {
     const fmt = new Intl.DateTimeFormat("en-US", {

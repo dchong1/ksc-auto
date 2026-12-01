@@ -358,7 +358,9 @@ test("new booking opens at 9:30 and 17:00 HKT and finds the card", () => {
   assert.equal(open.dueBookingSlot(atOpen), atOpen);
   assert.equal(open.dueBookingSlot(before), null);
   const afterMorning = Date.parse("2026-12-01T09:32:00+08:00");
-  assert.equal(open.dueBookingSlot(afterMorning), null);
+  assert.equal(open.dueBookingSlot(afterMorning), atOpen);
+  const afterGrace = Date.parse("2026-12-01T09:33:30+08:00");
+  assert.equal(open.dueBookingSlot(afterGrace), null);
   assert.equal(open.nextBookingOpenMs(afterMorning), Date.parse("2026-12-01T17:00:00+08:00"));
   assert.equal(open.isHomeOrLogin("https://booking.kscgolf.org.hk/"), true);
   assert.equal(open.isHomeOrLogin("https://booking.kscgolf.org.hk/login"), true);
@@ -385,8 +387,11 @@ test("manifest is locked to the booking site, storage, and document_idle", () =>
   const manifest = JSON.parse(raw);
 
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.permissions, ["storage", "alarms", "tabs"]);
-  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1:8765/*"]);
+  assert.deepEqual(manifest.permissions, ["storage", "alarms", "tabs", "scripting"]);
+  assert.deepEqual(manifest.host_permissions, [
+    "http://127.0.0.1:8765/*",
+    "https://booking.kscgolf.org.hk/*",
+  ]);
   assert.equal(manifest.background.service_worker, "background.js");
   assert.equal(manifest.action.default_popup, "popup.html");
   assert.equal(manifest.content_scripts.length, 1);

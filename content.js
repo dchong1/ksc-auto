@@ -113,40 +113,37 @@
       bookingTimerRepeat = false;
     }
 
-    function slotKey(startMs) {
-      return "ksc-new-booking-" + startMs;
-    }
-
-    function alreadyClicked(startMs) {
+    function pageHref() {
       try {
-        const store = win.sessionStorage;
-        return Boolean(store && store.getItem(slotKey(startMs)) === "1");
+        return String(loc.href || "");
       } catch (error) {
-        return false;
-      }
-    }
-
-    function markClicked(startMs) {
-      try {
-        if (win.sessionStorage) win.sessionStorage.setItem(slotKey(startMs), "1");
-      } catch (error) {
-        return;
+        return "";
       }
     }
 
     function armBookingClick() {
       clearBookingTimer();
-      if (!active || !bookingOpen) return;
+      if (!bookingOpen) return;
       const now = Date.now();
       const due = bookingOpen.dueBookingSlot(now);
-      if (due && !alreadyClicked(due)) {
+      if (due) {
+        const hrefAtStart = pageHref();
         bookingAttempts = 0;
         bookingTimerRepeat = true;
         bookingTimer = later(function () {
           const slot = bookingOpen.dueBookingSlot(Date.now());
-          if (!slot || alreadyClicked(slot)) {
+          if (!slot) {
             clearBookingTimer();
             armBookingClick();
+            return;
+          }
+          const href = pageHref();
+          if (href && href !== hrefAtStart) {
+            clearBookingTimer();
+            return;
+          }
+          if (bookingOpen.isQueueUrl(href)) {
+            clearBookingTimer();
             return;
           }
           const control = bookingOpen.findNewBookingControl(doc);
@@ -157,6 +154,7 @@
           } catch (error) {
             return;
           }
+          if (bookingAttempts !== 1 && bookingAttempts % 25 !== 0) return;
           if (chromeApi && chromeApi.runtime && chromeApi.runtime.sendMessage) {
             chromeApi.runtime.sendMessage({
               type: "ksc-log",
@@ -165,22 +163,18 @@
               slot_ms: slot,
             });
           }
-          if (bookingAttempts >= 3) {
-            markClicked(slot);
-            clearBookingTimer();
-          }
-        }, 250, true);
+        }, 200, true);
         return;
       }
       const next = bookingOpen.nextBookingOpenMs(now);
       const delay = Math.max(0, next - now);
-      bookingTimerRepeat = delay <= 20000;
+      bookingTimerRepeat = false;
       bookingTimer = later(
         function () {
           armBookingClick();
         },
-        delay > 20000 ? delay - 15000 : 20,
-        bookingTimerRepeat
+        delay > 5000 ? delay - 2000 : 50,
+        false
       );
     }
 
@@ -319,12 +313,10 @@
       installNavigationHooks();
       ensureObserver();
       evaluate();
-      armBookingClick();
     }
 
     function deactivate() {
       active = false;
-      clearBookingTimer();
       if (observer) {
         observer.disconnect();
         observer = null;
@@ -345,9 +337,10 @@
         }
         if (!settingsAreReady(settings)) {
           deactivate();
-          return;
+        } else {
+          activate();
         }
-        activate();
+        armBookingClick();
       });
     }
 
@@ -361,6 +354,7 @@
       });
     }
 
+    armBookingClick();
     const ready = applySettings();
     return {
       stopped: false,

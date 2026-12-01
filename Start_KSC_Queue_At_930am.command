@@ -33,7 +33,7 @@ export KSC_UNATTENDED=1
 export KSC_WAIT_FOR_OPEN=1
 
 echo "KSC — wait until ~09:25 HKT, then open the dennis.kschong Chrome profile."
-echo "The KSC Auto Login extension submits /login. Repo: $REPO"
+echo "The dennis.kschong extension logs in if needed, then clicks New Booking at 09:30 to enter NoQ. Repo: $REPO"
 echo ""
 
 trap - EXIT
