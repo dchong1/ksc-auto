@@ -100,6 +100,42 @@ class BookingSchedule(unittest.TestCase):
         at = datetime(2026, 3, 2, 17, 2, 30, tzinfo=self.HKT)
         self.assertAlmostEqual(launcher.seconds_since_booking_open(at), 150.0)
 
+    def test_direct_login_outside_rush(self):
+        self.assertTrue(
+            launcher.direct_login_ready(
+                in_rush=False,
+                on_noq=False,
+                on_login=True,
+                have_queue_number=False,
+            )
+        )
+
+    def test_no_direct_login_during_rush_or_queue(self):
+        self.assertFalse(
+            launcher.direct_login_ready(
+                in_rush=True,
+                on_noq=False,
+                on_login=True,
+                have_queue_number=False,
+            )
+        )
+        self.assertFalse(
+            launcher.direct_login_ready(
+                in_rush=False,
+                on_noq=True,
+                on_login=False,
+                have_queue_number=False,
+            )
+        )
+        self.assertFalse(
+            launcher.direct_login_ready(
+                in_rush=False,
+                on_noq=False,
+                on_login=True,
+                have_queue_number=True,
+            )
+        )
+
     def test_rush_start_before_open(self):
         open_dt = datetime(2026, 3, 2, 17, 0, tzinfo=self.HKT)
         start = launcher.rush_start_before(open_dt)
@@ -136,6 +172,72 @@ class WinnerAndGrace(unittest.TestCase):
         self.assertTrue(
             launcher.queue_decision_ready([1, None, None], started, now),
         )
+
+
+class ChromeProfile(unittest.TestCase):
+    def test_matches_profile_name_or_account(self):
+        cache = {
+            "Default": {"name": "Work", "user_name": "work@example.com"},
+            "Profile 2": {"name": "dennis.kschong", "user_name": "dennis.kschong@gmail.com"},
+        }
+        self.assertEqual(launcher.match_chrome_profile(cache, "dennis.kschong"), "Profile 2")
+        self.assertEqual(
+            launcher.match_chrome_profile(cache, "dennis.kschong@gmail.com"),
+            "Profile 2",
+        )
+
+    def test_no_match_when_ambiguous(self):
+        cache = {
+            "Default": {"name": "dennis.kschong"},
+            "Profile 1": {"user_name": "dennis.kschong@gmail.com"},
+        }
+        self.assertIsNone(launcher.match_chrome_profile(cache, "dennis.kschong"))
+
+
+class RunMode(unittest.TestCase):
+    def test_default_opens_the_extension_profile(self):
+        self.assertEqual(launcher.resolve_run_mode(native=False, patchright=False), "native")
+        self.assertEqual(launcher.resolve_run_mode(native=True, patchright=False), "native")
+        self.assertEqual(launcher.resolve_run_mode(native=False, patchright=True), "launcher")
+
+    def test_native_does_not_submit_login(self):
+        self.assertEqual(launcher.resolve_run_mode(native=True, patchright=False), "native")
+
+    def test_native_and_patchright_conflict(self):
+        with self.assertRaises(ValueError):
+            launcher.resolve_run_mode(native=True, patchright=True)
+
+    def test_timed_scripts_use_the_login_batch(self):
+        for name in (
+            "Start_KSC_Queue_At_930am.command",
+            "Start_KSC_Queue_At_5pm.command",
+        ):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("--wait-for-open --native", text)
+            self.assertNotIn("--patchright", text)
+            self.assertIn("dennis.kschong", text)
+
+
+class QueueReport(unittest.TestCase):
+    def test_queue_page_delay_from_open(self):
+        import ksc_queue_log as queue_log
+
+        hkt = ZoneInfo("Asia/Hong_Kong")
+        open_ms = int(datetime(2026, 12, 1, 9, 30, tzinfo=hkt).timestamp() * 1000)
+        text = queue_log.render_report(
+            [
+                {"at_ms": open_ms + 180, "event": "new-booking-click", "attempt": 1},
+                {
+                    "at_ms": open_ms + 4100,
+                    "event": "queue-page",
+                    "url": "https://queue.noq.com.hk/wait",
+                },
+            ]
+        )
+        self.assertEqual(queue_log.slot_for(open_ms + 180).hour, 9)
+        self.assertIn("+0.180s", text)
+        self.assertIn("+4.100s", text)
+        self.assertIn("reached the queuing page", text)
 
 
 class WindowLayout(unittest.TestCase):

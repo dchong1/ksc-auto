@@ -19,12 +19,15 @@ fi
 # shellcheck source=/dev/null
 source .venv/bin/activate
 
-if [[ "${1:-}" == "--patchright" ]]; then
-  if [[ ! -f .env ]]; then
-    echo ".env required for --patchright mode."
-    read -r -p "Press Return to close…"
-    exit 1
-  fi
+if [[ "${1:-}" == "--patchright" && ! -f .env ]]; then
+  echo ".env required for the separate automated Chrome."
+  echo "Double-click with no arguments to use the dennis.kschong profile and the extension."
+  read -r -p "Press Return to close…"
+  exit 1
+fi
+
+if [[ $# -eq 0 ]]; then
+  set -- --native
 fi
 
 if [[ "${1:-}" == "--wait" ]]; then

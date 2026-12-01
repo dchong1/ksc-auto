@@ -2,8 +2,12 @@
   "manifest_version": 3,
   "name": "KSC Booking Auto Login",
   "version": "1.0.0",
-  "description": "Fills and submits your Kau Sai Chau booking login the moment the form appears. Does not run on the NoQ waiting room.",
-  "permissions": ["storage"],
+  "description": "Signs you in, then clicks New Booking at 9:30 AM and 5:00 PM. Does not run on the NoQ waiting room.",
+  "permissions": ["storage", "alarms", "tabs"],
+  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "KSC Auto Login",
     "default_popup": "popup.html",
@@ -21,7 +25,7 @@
   "content_scripts": [
     {
       "matches": ["https://booking.kscgolf.org.hk/*"],
-      "js": ["content.js"],
+      "js": ["booking-time.js", "content.js"],
       "run_at": "document_idle",
       "all_frames": false
     }

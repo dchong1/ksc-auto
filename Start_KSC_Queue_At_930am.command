@@ -32,9 +32,9 @@ source .venv/bin/activate
 export KSC_UNATTENDED=1
 export KSC_WAIT_FOR_OPEN=1
 
-echo "KSC — wait until ~09:25 HKT, open your usual Chrome + extension auto-login."
-echo "Repo: $REPO"
+echo "KSC — wait until ~09:25 HKT, then open the dennis.kschong Chrome profile."
+echo "The KSC Auto Login extension submits /login. Repo: $REPO"
 echo ""
 
 trap - EXIT
-exec caffeinate -dims python ksc_launcher.py --wait-for-open
+exec caffeinate -dims python ksc_launcher.py --wait-for-open --native

@@ -19,6 +19,9 @@ from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 BOOKING_URL = "https://booking.kscgolf.org.hk"
+CHROME_BINARY = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME_LOCAL_STATE = Path.home() / "Library/Application Support/Google/Chrome/Local State"
+DEFAULT_CHROME_PROFILE = "dennis.kschong"
 ALLOWED_HOST = "booking.kscgolf.org.hk"
 QUEUE_LABEL = "Number of user in queue ahead of you:"
 QUEUE_RE = re.compile(
@@ -228,6 +231,17 @@ def minutes_until(target: datetime, now: datetime | None = None) -> float:
 
 def rush_start_before(open_dt: datetime) -> datetime:
     return open_dt - timedelta(minutes=RUSH_LEAD_MINUTES)
+
+
+def direct_login_ready(
+    *,
+    in_rush: bool,
+    on_noq: bool,
+    on_login: bool,
+    have_queue_number: bool,
+) -> bool:
+    """Outside 9:30 and 5:00 PM, a visible login form is the job. Do not wait for the rush."""
+    return (not in_rush) and (not on_noq) and on_login and (not have_queue_number)
 
 
 def seconds_since_booking_open(now: datetime | None = None) -> float | None:
@@ -650,26 +664,100 @@ def maybe_recover_stalled_slot(
     open_booking_url(slot.page, f"Window {slot.index + 1}")
 
 
+def profile_match_fields(directory: str, meta: dict) -> list[str]:
+    fields = [directory.strip().lower()]
+    for key in ("name", "gaia_name", "user_name"):
+        value = meta.get(key)
+        if isinstance(value, str) and value.strip():
+            fields.append(value.strip().lower())
+    user_name = meta.get("user_name")
+    if isinstance(user_name, str) and "@" in user_name:
+        fields.append(user_name.split("@", 1)[0].strip().lower())
+    return fields
+
+
+def match_chrome_profile(info_cache: dict, hint: str) -> str | None:
+    """Return the Chrome profile directory whose name or account matches hint."""
+    needle = hint.strip().lower()
+    if not needle or not isinstance(info_cache, dict):
+        return None
+    exact: list[str] = []
+    partial: list[str] = []
+    for directory, meta in info_cache.items():
+        if not isinstance(meta, dict):
+            continue
+        fields = profile_match_fields(str(directory), meta)
+        if needle in fields:
+            exact.append(str(directory))
+        elif any(needle in field for field in fields):
+            partial.append(str(directory))
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        return None
+    if len(partial) == 1:
+        return partial[0]
+    return None
+
+
+def chrome_profile_directory(hint: str | None = None) -> tuple[str, str] | None:
+    """Resolve the Chrome profile directory, or None when macOS hides the profile list."""
+    explicit = os.environ.get("KSC_CHROME_PROFILE_DIR", "").strip()
+    hint = (hint or os.environ.get("KSC_CHROME_PROFILE", DEFAULT_CHROME_PROFILE)).strip()
+    if explicit:
+        return hint or explicit, explicit
+    try:
+        data = json.loads(CHROME_LOCAL_STATE.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    info = data.get("profile", {}).get("info_cache", {})
+    directory = match_chrome_profile(info if isinstance(info, dict) else {}, hint)
+    if not directory:
+        return None
+    return hint, directory
+
+
+def open_chrome_profile(url: str, profile_directory: str) -> None:
+    if not Path(CHROME_BINARY).is_file():
+        print(f"Google Chrome not found at {CHROME_BINARY}", file=sys.stderr)
+        sys.exit(1)
+    subprocess.Popen(
+        [CHROME_BINARY, f"--profile-directory={profile_directory}", url],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def open_front_chrome(url: str) -> None:
+    """Open url in the Chrome already on screen. Does not read the profile folder."""
+    subprocess.run(["open", "-a", "Google Chrome", url], check=False)
+
+
+def open_extension_chrome(url: str) -> str:
+    """Open url where the extension can run. Returns a short description of the target."""
+    resolved = chrome_profile_directory()
+    if resolved:
+        hint, directory = resolved
+        open_chrome_profile(url, directory)
+        return f"Chrome profile {hint} ({directory})"
+    open_front_chrome(url)
+    return "the Chrome window already open"
+
+
 def run_native_chrome(wait_first: bool) -> None:
-    """Open booking in the user's normal Google Chrome; extension handles login on /login."""
+    """Open booking in the user's Chrome; the extension logs in on /login."""
     if wait_first:
         wait_until_rush_start()
     summary = RunSummary(run_started_hkt=hkt_iso())
     persist_summary(summary)
-    print(f"Opening {BOOKING_URL} in your usual Google Chrome …", flush=True)
+    target = open_extension_chrome(BOOKING_URL)
+    print(f"Opening {BOOKING_URL} in {target} …", flush=True)
     print(
-        "Log in with your normal profile. The KSC Auto Login extension fills /login "
-        "(credentials in the extension popup, not .env).",
+        "This uses your normal Chrome, where the KSC Auto Login extension is installed. "
+        "It fills /login. A separate automated window does not have that extension.",
         flush=True,
     )
-    try:
-        subprocess.run(
-            ["open", "-a", "Google Chrome", BOOKING_URL],
-            check=False,
-        )
-    except OSError as exc:
-        print(f"Could not open Chrome: {exc}", file=sys.stderr)
-        sys.exit(1)
     summary.chrome_opened_hkt = hkt_iso()
     persist_summary(summary)
     print("Opened. After NoQ, the extension should submit login once on /login.", flush=True)
@@ -767,7 +855,7 @@ def run_launcher() -> None:
                 )
             print("Polling queue positions (no reload on NoQ) …", flush=True)
             print(
-                "During rush: on /login will submit once from .env, then wait for NoQ.",
+                "On /login, submit once from .env. Outside 9:30 and 5:00 PM that happens immediately.",
                 flush=True,
             )
             winner: Slot | None = None
@@ -814,6 +902,34 @@ def run_launcher() -> None:
                         if summary.first_queue_hkt is None:
                             summary.first_queue_hkt = hkt_iso()
                         persist_summary(summary)
+
+                login_slots = [s for s in slots if slot_on_login_page(s.page)]
+                if winner is None and direct_login_ready(
+                    in_rush=in_rush,
+                    on_noq=on_noq,
+                    on_login=bool(login_slots),
+                    have_queue_number=any(p is not None for p in positions),
+                ):
+                    winner = login_slots[0]
+                    summary.no_queue_fallback = True
+                    summary.winner_decided_hkt = hkt_iso()
+                    summary.winner_window = winner.index + 1
+                    summary.winner_queue = None
+                    persist_summary(summary)
+                    print(
+                        "Off rush hours — login form is up. Submitting once.",
+                        flush=True,
+                    )
+                    for slot in slots:
+                        if slot is not winner:
+                            close_slot(slot, profile_dirs)
+                    slots = [winner]
+                    contexts_to_close = [winner.context]
+                    try:
+                        winner.page.bring_to_front()
+                    except Exception:
+                        pass
+                    break
 
                 fast_poll = use_fast_queue_poll(
                     on_noq,
@@ -975,6 +1091,19 @@ def run_launcher() -> None:
         cleanup()
 
 
+def resolve_run_mode(*, native: bool, patchright: bool) -> str:
+    """Default opens the dennis.kschong Chrome profile so the extension can log in.
+
+    --patchright starts a separate empty Chrome and types the password from .env.
+    That window does not have the extension.
+    """
+    if native and patchright:
+        raise ValueError("Pass only one of --native or --patchright.")
+    if patchright:
+        return "launcher"
+    return "native"
+
+
 def main() -> None:
     import argparse
 
@@ -989,7 +1118,12 @@ def main() -> None:
     parser.add_argument(
         "--patchright",
         action="store_true",
-        help="Legacy: isolated Patchright Chrome window and .env login (not your usual profile).",
+        help="Submit /login from .env in one controlled Chrome window. This is the default.",
+    )
+    parser.add_argument(
+        "--native",
+        action="store_true",
+        help="Open the booking site in your normal Chrome and do not submit login.",
     )
     args = parser.parse_args()
     wait = args.wait_for_open or os.environ.get("KSC_WAIT_FOR_OPEN", "").strip() in (
@@ -997,12 +1131,16 @@ def main() -> None:
         "true",
         "yes",
     )
-    if args.patchright:
+    try:
+        mode = resolve_run_mode(native=args.native, patchright=args.patchright)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if mode == "native":
+        run_native_chrome(wait)
+    else:
         if wait:
             wait_until_rush_start()
         run_launcher()
-    else:
-        run_native_chrome(wait)
 
 
 if __name__ == "__main__":

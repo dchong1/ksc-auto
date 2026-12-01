@@ -350,20 +350,50 @@ test("client-side route to /login submits when the form is already rendered", as
   assert.equal(button.clickCount, 1);
 });
 
+test("new booking opens at 9:30 and 17:00 HKT and finds the card", () => {
+  const open = require(path.join(root, "booking-time.js"));
+  const before = Date.parse("2026-12-01T07:46:00+08:00");
+  assert.equal(open.nextBookingOpenMs(before), Date.parse("2026-12-01T09:30:00+08:00"));
+  const atOpen = Date.parse("2026-12-01T09:30:00+08:00");
+  assert.equal(open.dueBookingSlot(atOpen), atOpen);
+  assert.equal(open.dueBookingSlot(before), null);
+  const afterMorning = Date.parse("2026-12-01T09:32:00+08:00");
+  assert.equal(open.dueBookingSlot(afterMorning), null);
+  assert.equal(open.nextBookingOpenMs(afterMorning), Date.parse("2026-12-01T17:00:00+08:00"));
+  assert.equal(open.isHomeOrLogin("https://booking.kscgolf.org.hk/"), true);
+  assert.equal(open.isHomeOrLogin("https://booking.kscgolf.org.hk/login"), true);
+  assert.equal(open.isHomeOrLogin("https://booking.kscgolf.org.hk/tee-times"), false);
+  assert.equal(open.isQueueUrl("https://queue.noq.com.hk/wait"), true);
+  assert.equal(open.isQueueUrl("https://booking.kscgolf.org.hk/"), false);
+
+  const card = { innerText: "New Booking Please note that the booking function will begin at 9:30 AM.", closest: () => null };
+  const page = {
+    querySelectorAll() {
+      return [
+        { innerText: "My Bookings", closest: () => null },
+        card,
+        { innerText: "Golf Bookings My Account New Booking Reservation Status and a lot of other page text", closest: () => null },
+      ];
+    },
+  };
+  assert.equal(open.findNewBookingControl(page), card);
+});
+
 test("manifest is locked to the booking site, storage, and document_idle", () => {
   const manifestPath = path.join(root, "manifest.json");
   const raw = fs.readFileSync(manifestPath, "utf8");
   const manifest = JSON.parse(raw);
 
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.permissions, ["storage"]);
-  assert.equal(manifest.host_permissions, undefined);
+  assert.deepEqual(manifest.permissions, ["storage", "alarms", "tabs"]);
+  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1:8765/*"]);
+  assert.equal(manifest.background.service_worker, "background.js");
   assert.equal(manifest.action.default_popup, "popup.html");
   assert.equal(manifest.content_scripts.length, 1);
   assert.deepEqual(manifest.content_scripts[0].matches, ["https://booking.kscgolf.org.hk/*"]);
   assert.equal(manifest.content_scripts[0].run_at, "document_idle");
   assert.equal(manifest.content_scripts[0].all_frames, false);
-  assert.deepEqual(manifest.content_scripts[0].js, ["content.js"]);
+  assert.deepEqual(manifest.content_scripts[0].js, ["booking-time.js", "content.js"]);
   assert.doesNotMatch(JSON.stringify(manifest.content_scripts), /noq/i);
   assert.doesNotMatch(JSON.stringify(manifest.permissions), /noq/i);
   assert.equal(fs.existsSync(path.join(root, "popup.html")), true);

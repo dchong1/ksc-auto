@@ -8,3 +8,5 @@ ksc-run-summary.txt
 ksc-run-report.txt
 .launchd/
 ksc-launchd.log
+ksc-queue-log.jsonl
+ksc-queue-report.txt
