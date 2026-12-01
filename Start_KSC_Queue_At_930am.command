@@ -1,5 +1,4 @@
 #!/bin/bash
-# Tomorrow / next morning: wait until ~09:25 HKT, then queue + auto-login.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")" && pwd)"
 cd "$REPO"
@@ -27,5 +26,4 @@ echo "KSC — wait until ~09:25 HKT, then open the dennis.kschong Chrome profile
 echo "The extension logs in if needed, then clicks New Booking at 09:30 to enter NoQ. Repo: $REPO"
 echo ""
 
-trap - EXIT
 exec caffeinate -dims python3 ksc_launcher.py --wait-for-open

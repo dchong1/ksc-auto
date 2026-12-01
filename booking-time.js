@@ -1,6 +1,6 @@
 /**
  * Hong Kong booking-open clock and the New Booking control finder.
- * Loaded before content.js, and by the extension service worker.
+ * Loaded by the extension service worker, which also injects it into the booking tab.
  */
 (function (root, factory) {
   const api = factory();

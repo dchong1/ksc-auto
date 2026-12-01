@@ -1,6 +1,4 @@
 #!/bin/bash
-# Run from Finder (double-click) or Terminal: open ~/ksc-auto/Start_KSC_Queue_At_5pm.command
-# Double-click in Cursor only opens this file — it does not execute.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")" && pwd)"
 cd "$REPO"
@@ -28,6 +26,4 @@ echo "KSC — wait until ~16:55 HKT, then open the dennis.kschong Chrome profile
 echo "The extension logs in if needed, then clicks New Booking at 17:00 to enter NoQ. Repo: $REPO"
 echo ""
 
-# Ctrl+C / success: disable trap so we do not prompt "Press Return"
-trap - EXIT
 exec caffeinate -dims python3 ksc_launcher.py --wait-for-open

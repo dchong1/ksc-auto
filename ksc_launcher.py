@@ -75,7 +75,6 @@ def rush_window_bounds(day: date, open_time: dt_time) -> tuple[datetime, datetim
 
 
 def in_booking_rush_window(now: datetime | None = None) -> bool:
-    """True from 5 minutes before until 45 minutes after 09:30 or 17:00 HKT."""
     now = now or now_hkt()
     for open_time in BOOKING_OPENS_HKT:
         start, end = rush_window_bounds(now.date(), open_time)
@@ -99,17 +98,11 @@ def next_booking_open(now: datetime | None = None) -> datetime:
     return min(upcoming)
 
 
-def minutes_until(target: datetime, now: datetime | None = None) -> float:
-    now = now or now_hkt()
-    return max(0.0, (target - now).total_seconds() / 60.0)
-
-
 def rush_start_before(open_dt: datetime) -> datetime:
     return open_dt - timedelta(minutes=RUSH_LEAD_MINUTES)
 
 
 def wait_until_rush_start() -> None:
-    """Sleep until a few minutes before the next 9:30 / 17:00 HKT open (no Chrome yet)."""
     announced = False
     while True:
         now = now_hkt()
@@ -153,7 +146,6 @@ def profile_match_fields(directory: str, meta: dict) -> list[str]:
 
 
 def match_chrome_profile(info_cache: dict, hint: str) -> str | None:
-    """Return the Chrome profile directory whose name or account matches hint."""
     needle = hint.strip().lower()
     if not needle or not isinstance(info_cache, dict):
         return None
@@ -177,7 +169,6 @@ def match_chrome_profile(info_cache: dict, hint: str) -> str | None:
 
 
 def chrome_profile_directory(hint: str | None = None) -> tuple[str, str] | None:
-    """Resolve the Chrome profile directory, or None when macOS hides the profile list."""
     explicit = os.environ.get("KSC_CHROME_PROFILE_DIR", "").strip()
     hint = (hint or os.environ.get("KSC_CHROME_PROFILE", DEFAULT_CHROME_PROFILE)).strip()
     if explicit:
@@ -206,12 +197,10 @@ def open_chrome_profile(url: str, profile_directory: str) -> None:
 
 
 def open_front_chrome(url: str) -> None:
-    """Open url in the Chrome already on screen. Does not read the profile folder."""
     subprocess.run(["open", "-a", "Google Chrome", url], check=False)
 
 
 def open_extension_chrome(url: str) -> str:
-    """Open url where the extension can run. Returns a short description of the target."""
     resolved = chrome_profile_directory()
     if resolved:
         hint, directory = resolved
@@ -222,7 +211,6 @@ def open_extension_chrome(url: str) -> str:
 
 
 def run(wait_first: bool) -> None:
-    """Open booking in the user's Chrome; the extension logs in on /login."""
     if wait_first:
         wait_until_rush_start()
     summary = RunSummary(run_started_hkt=hkt_iso())
