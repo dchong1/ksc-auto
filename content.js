@@ -12,18 +12,6 @@
     api.start();
   }
 })(function () {
-  const bookingOpen = (function () {
-    if (typeof KscBookingOpen !== "undefined") return KscBookingOpen;
-    if (typeof require === "function") {
-      try {
-        return require("./booking-time.js");
-      } catch (error) {
-        return null;
-      }
-    }
-    return null;
-  })();
-
   const ALLOWED_HOST = "booking.kscgolf.org.hk";
   const USERNAME_SELECTOR = "input#username";
   const PASSWORD_SELECTOR = "input#password";
@@ -90,93 +78,6 @@
     let observer = null;
     let navigationHooked = false;
     let settingsGeneration = 0;
-    let bookingTimer = null;
-    let bookingTimerRepeat = false;
-    let bookingAttempts = 0;
-
-    function later(fn, ms, repeat) {
-      const setTimer = repeat
-        ? win.setInterval || setInterval
-        : win.setTimeout || setTimeout;
-      const id = setTimer(fn, ms);
-      if (id && typeof id.unref === "function") id.unref();
-      return id;
-    }
-
-    function clearBookingTimer() {
-      if (bookingTimer == null) return;
-      const clearTimer = bookingTimerRepeat
-        ? win.clearInterval || clearInterval
-        : win.clearTimeout || clearTimeout;
-      clearTimer(bookingTimer);
-      bookingTimer = null;
-      bookingTimerRepeat = false;
-    }
-
-    function pageHref() {
-      try {
-        return String(loc.href || "");
-      } catch (error) {
-        return "";
-      }
-    }
-
-    function armBookingClick() {
-      clearBookingTimer();
-      if (!bookingOpen) return;
-      const now = Date.now();
-      const due = bookingOpen.dueBookingSlot(now);
-      if (due) {
-        const hrefAtStart = pageHref();
-        bookingAttempts = 0;
-        bookingTimerRepeat = true;
-        bookingTimer = later(function () {
-          const slot = bookingOpen.dueBookingSlot(Date.now());
-          if (!slot) {
-            clearBookingTimer();
-            armBookingClick();
-            return;
-          }
-          const href = pageHref();
-          if (href && href !== hrefAtStart) {
-            clearBookingTimer();
-            return;
-          }
-          if (bookingOpen.isQueueUrl(href)) {
-            clearBookingTimer();
-            return;
-          }
-          const control = bookingOpen.findNewBookingControl(doc);
-          if (!control || typeof control.click !== "function") return;
-          bookingAttempts += 1;
-          try {
-            control.click();
-          } catch (error) {
-            return;
-          }
-          if (bookingAttempts !== 1 && bookingAttempts % 25 !== 0) return;
-          if (chromeApi && chromeApi.runtime && chromeApi.runtime.sendMessage) {
-            chromeApi.runtime.sendMessage({
-              type: "ksc-log",
-              event: "new-booking-click",
-              attempt: bookingAttempts,
-              slot_ms: slot,
-            });
-          }
-        }, 200, true);
-        return;
-      }
-      const next = bookingOpen.nextBookingOpenMs(now);
-      const delay = Math.max(0, next - now);
-      bookingTimerRepeat = false;
-      bookingTimer = later(
-        function () {
-          armBookingClick();
-        },
-        delay > 5000 ? delay - 2000 : 50,
-        false
-      );
-    }
 
     function readSettings() {
       const empty = normalizeSettings(null);
@@ -247,7 +148,6 @@
       }
 
       if (!formReady || consumed) return;
-      if (!onLogin && !inputsPresent) return;
 
       consumed = true;
       try {
@@ -340,7 +240,6 @@
         } else {
           activate();
         }
-        armBookingClick();
       });
     }
 
@@ -354,7 +253,6 @@
       });
     }
 
-    armBookingClick();
     const ready = applySettings();
     return {
       stopped: false,

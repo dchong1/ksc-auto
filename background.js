@@ -8,15 +8,6 @@ const LOG_URL = "http://127.0.0.1:8765/log";
 
 function postEvent(event) {
   const body = Object.assign({ at_ms: Date.now() }, event);
-  try {
-    chrome.storage.local.get({ kscQueueLog: [] }, function (items) {
-      const prior = Array.isArray(items.kscQueueLog) ? items.kscQueueLog : [];
-      prior.push(body);
-      chrome.storage.local.set({ kscQueueLog: prior.slice(-200) });
-    });
-  } catch (error) {
-    /* storage is a backup; the file log is the record used for analysis */
-  }
   fetch(LOG_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

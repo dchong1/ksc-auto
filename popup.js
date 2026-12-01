@@ -12,49 +12,31 @@
     status.className = "status" + (tone ? " " + tone : "");
   }
 
-  const STORAGE_KEY = "kscAutoLogin";
   const EMPTY_SETTINGS = { username: "", password: "", autoLoginEnabled: false };
 
   function chromeStorageAvailable() {
     return typeof chrome !== "undefined" && chrome.storage && chrome.storage.local;
   }
 
-  function readLocalSettings() {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const saved = raw ? JSON.parse(raw) : {};
-    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return Object.assign({}, EMPTY_SETTINGS);
-    return Object.assign({}, EMPTY_SETTINGS, saved);
-  }
-
   function readSaved(callback) {
-    if (chromeStorageAvailable()) {
-      chrome.storage.local.get(EMPTY_SETTINGS, function (items) {
-        const failure = chrome.runtime && chrome.runtime.lastError;
-        callback(failure ? Object.assign({}, EMPTY_SETTINGS) : items, failure || null);
-      });
+    if (!chromeStorageAvailable()) {
+      callback(Object.assign({}, EMPTY_SETTINGS), new Error("chrome.storage unavailable"));
       return;
     }
-    try {
-      callback(readLocalSettings(), null);
-    } catch (error) {
-      callback(Object.assign({}, EMPTY_SETTINGS), error);
-    }
+    chrome.storage.local.get(EMPTY_SETTINGS, function (items) {
+      const failure = chrome.runtime && chrome.runtime.lastError;
+      callback(failure ? Object.assign({}, EMPTY_SETTINGS) : items, failure || null);
+    });
   }
 
   function writeSaved(items, callback) {
-    if (chromeStorageAvailable()) {
-      chrome.storage.local.set(items, function () {
-        callback((chrome.runtime && chrome.runtime.lastError) || null);
-      });
+    if (!chromeStorageAvailable()) {
+      callback(new Error("chrome.storage unavailable"));
       return;
     }
-    try {
-      const next = Object.assign({}, readLocalSettings(), items);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      callback(null);
-    } catch (error) {
-      callback(error);
-    }
+    chrome.storage.local.set(items, function () {
+      callback((chrome.runtime && chrome.runtime.lastError) || null);
+    });
   }
 
   function load() {
@@ -79,7 +61,7 @@
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    if (typeof localStorage === "undefined" && !chromeStorageAvailable()) {
+    if (!chromeStorageAvailable()) {
       setStatus("Settings cannot be saved in this browser.", "error");
       return;
     }

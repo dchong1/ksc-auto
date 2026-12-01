@@ -28,7 +28,7 @@
   "content_scripts": [
     {
       "matches": ["https://booking.kscgolf.org.hk/*"],
-      "js": ["booking-time.js", "content.js"],
+      "js": ["content.js"],
       "run_at": "document_idle",
       "all_frames": false
     }

@@ -398,7 +398,7 @@ test("manifest is locked to the booking site, storage, and document_idle", () =>
   assert.deepEqual(manifest.content_scripts[0].matches, ["https://booking.kscgolf.org.hk/*"]);
   assert.equal(manifest.content_scripts[0].run_at, "document_idle");
   assert.equal(manifest.content_scripts[0].all_frames, false);
-  assert.deepEqual(manifest.content_scripts[0].js, ["booking-time.js", "content.js"]);
+  assert.deepEqual(manifest.content_scripts[0].js, ["content.js"]);
   assert.doesNotMatch(JSON.stringify(manifest.content_scripts), /noq/i);
   assert.doesNotMatch(JSON.stringify(manifest.permissions), /noq/i);
   assert.equal(fs.existsSync(path.join(root, "popup.html")), true);
