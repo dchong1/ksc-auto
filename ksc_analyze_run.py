@@ -114,7 +114,7 @@ def render_report() -> str:
         lines.append("(from ksc-run-summary.json)")
         lines.append(f"  Run started:     {summary.get('run_started_hkt', '—')}")
         lines.append(f"  Chrome opened:   {summary.get('chrome_opened_hkt', '—')}")
-        lines.append(f"  First queue #s:  {summary.get('first_queue_positions', {})}")
+        lines.append(f"  First queue #s:  {summary.get('first_queue_by_window', {})}")
         lines.append(f"  First queue at:  {summary.get('first_queue_hkt', '—')}")
         lines.append(f"  Winner decided:  {summary.get('winner_decided_hkt', '—')}")
         lines.append(
